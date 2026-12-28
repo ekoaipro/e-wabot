@@ -64,7 +64,7 @@ async function updateStatus(order: Order, newStatus: OrderStatus, done: () => vo
     </div>
 
     <p v-else-if="orders && orders.length === 0" class="text-muted">
-      No orders yet — they'll appear here when customers check out.
+      Belum ada pesanan. Pesanan pelanggan akan muncul setelah checkout.
     </p>
 
     <div v-else class="grid max-w-2xl gap-4">
