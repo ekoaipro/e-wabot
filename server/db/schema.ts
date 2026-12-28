@@ -75,3 +75,14 @@ export const whatsappOutbox = pgTable('whatsapp_outbox', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [unique().on(table.inboundId, table.position), index('whatsapp_outbox_customer_idx').on(table.customerId, table.id)])
+
+/** Editable manual payment destinations. Demo rows are disabled until admin configures real details. */
+export const paymentAccounts = pgTable('payment_accounts', {
+  id: serial('id').primaryKey(),
+  type: varchar('type', { length: 20 }).notNull().$type<'bank' | 'ewallet'>(),
+  provider: varchar('provider', { length: 60 }).notNull(),
+  accountNumber: varchar('account_number', { length: 100 }).notNull(),
+  accountName: varchar('account_name', { length: 150 }).notNull(),
+  active: boolean('active').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
