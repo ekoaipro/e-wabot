@@ -32,6 +32,7 @@ export default defineNuxtConfig({
     whatsappAppId: '1071610865964354',
     whatsappVerifyToken: '',
     whatsappAppSecret: '',
+    whatsappEmbeddedSignupConfigId: '1493971008795609',
     // Admin dashboard auth
     adminPassword: '',
     // Separate, optional reviewer-only password (NUXT_REVIEWER_PASSWORD).
