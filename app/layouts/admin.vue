@@ -9,6 +9,7 @@ const links: NavigationMenuItem[] = [
   { label: 'Orders', icon: 'i-lucide-receipt', to: '/admin/orders' },
   { label: 'Conversations', icon: 'i-lucide-message-circle', to: '/admin/conversations' },
   { label: 'WhatsApp', icon: 'i-lucide-smartphone', to: '/admin/whatsapp' },
+  { label: 'Coexistence', icon: 'i-lucide-link', to: '/admin/coexistence' },
   { label: 'Uji Gemini AI', icon: 'i-lucide-sparkles', to: '/admin/ai-test' },
 ]
 

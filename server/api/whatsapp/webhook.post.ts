@@ -6,6 +6,7 @@ import { customers, messages, whatsappOutbox } from '../../db/schema'
 import { retryDeadline } from '../../services/delivery-policy'
 import { sendOutboxItem } from '../../services/outbox'
 import { generateReply } from '../../services/agent'
+import { matchesActiveWhatsAppAccount } from '../../services/whatsapp-routing'
 import { markAsRead, verifyWebhookSignature } from '../../services/whatsapp'
 
 // How much recent conversation the agent sees per turn
@@ -28,6 +29,10 @@ export default defineEventHandler(async (event) => {
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (change.field !== 'messages') {
+        continue
+      }
+      if (!matchesActiveWhatsAppAccount(entry.id, change.value.metadata?.phone_number_id, config.whatsappBusinessAccountId, config.whatsappPhoneNumberId)) {
+        console.warn('[webhook] ignored message event for unconfigured account')
         continue
       }
       for (const message of change.value.messages ?? []) {
