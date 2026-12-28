@@ -54,10 +54,29 @@ async function subscribe() {
   catch { failure.value = 'Tidak dapat mengonfirmasi hasil. Klik Periksa koneksi sebelum mencoba ulang.' }
   finally { pending.value = false }
 }
+
+// Embedded Signup Coexistence: staging-only. No tokens are saved or production IDs replaced.
+const signupConfig = useRuntimeConfig().public
+const signupReady = ref(false)
+const signupError = ref('')
+const signupResult = ref('')
+
+async function prepareEmbeddedSignup() {
+  signupError.value = ''
+  signupResult.value = ''
+  if (!signupConfig.whatsappEmbeddedSignupConfigId || !signupConfig.whatsappEmbeddedSignupAppId) {
+    signupError.value = 'App ID atau Configuration ID belum tersedia.'
+    return
+  }
+  // Do not initiate Facebook Login until the secure code exchange and WABA
+  // credential storage have been implemented. Starting here would authorize a
+  // real number without safely completing onboarding.
+  signupReady.value = true
+}
 </script>
 
 <template>
-  <div class="max-w-3xl space-y-5">
+  <div class="max-w-3xl space-y-5">\n    <UCard>\n      <template #header><h2 class="font-semibold">WhatsApp Business Coexistence — Embedded Signup</h2></template>\n      <div class="space-y-3 text-sm">\n        <p>Konfigurasi Meta sudah didaftarkan. Nomor WhatsApp Business di HP tidak akan diubah oleh pemeriksaan ini.</p>\n        <p><strong>Configuration ID:</strong> {{ signupConfig.whatsappEmbeddedSignupConfigId }}</p>\n        <p><strong>App ID:</strong> {{ signupConfig.whatsappEmbeddedSignupAppId }}</p>\n        <UButton icon="i-lucide-shield-check" @click="prepareEmbeddedSignup">Periksa kesiapan Embedded Signup</UButton>\n        <UAlert v-if="signupReady" color="warning" title="Onboarding belum diaktifkan" description="Konfigurasi ID tersedia. Langkah berikutnya adalah menambahkan Facebook Login SDK, penukaran authorization code di server, penyimpanan kredensial terenkripsi, serta validasi WABA dan nomor sebelum tombol Hubungkan diaktifkan." />\n        <UAlert v-if="signupError" color="error" :description="signupError" />\n        <p class="text-muted">Jangan melakukan migrasi nomor biasa atau memanggil /register untuk nomor Coexistence.</p>\n      </div>\n    </UCard>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-bold">Koneksi WhatsApp</h1>
