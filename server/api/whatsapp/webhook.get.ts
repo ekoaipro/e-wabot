@@ -7,7 +7,7 @@ export default defineEventHandler((event) => {
   const config = useRuntimeConfig()
   const query = getQuery(event)
 
-  if (query['hub.mode'] === 'subscribe' && query['hub.verify_token'] === config.whatsappVerifyToken) {
+  if (config.whatsappVerifyToken && typeof query['hub.challenge'] === 'string' && query['hub.mode'] === 'subscribe' && query['hub.verify_token'] === config.whatsappVerifyToken) {
     return query['hub.challenge']
   }
 
