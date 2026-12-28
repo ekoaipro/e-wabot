@@ -86,3 +86,13 @@ export const paymentAccounts = pgTable('payment_accounts', {
   active: boolean('active').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
+
+export const orderNotifications = pgTable('order_notifications', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => orders.id),
+  status: varchar('status', { length: 20 }).notNull(),
+  deliveryStatus: varchar('delivery_status', { length: 24 }).notNull().default('pending'),
+  graphMessageId: text('graph_message_id'),
+  errorCode: text('error_code'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [unique().on(table.orderId, table.status)])
