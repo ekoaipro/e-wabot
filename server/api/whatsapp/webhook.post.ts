@@ -1,6 +1,6 @@
 import type { ModelMessage } from 'ai'
 import type { OutgoingInteractive, WhatsAppIncomingMessage, WhatsAppWebhookPayload } from '../../services/whatsapp'
-import { asc, eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { useDb } from '../../db'
 import { customers, messages } from '../../db/schema'
 import { generateReply } from '../../services/agent'
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const payload = JSON.parse(rawBody) as WhatsAppWebhookPayload
-  console.log('[webhook] received:', JSON.stringify(payload))
+  console.log('[webhook] received')
 
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
@@ -73,7 +73,7 @@ function describeInteractive(message: OutgoingInteractive) {
 }
 
 async function handleMessage(message: WhatsAppIncomingMessage, contactName: string | undefined) {
-  console.log('[webhook] message %s from %s (type: %s)', message.id, message.from, message.type)
+  console.log('[webhook] message %s (type: %s)', message.id, message.type)
 
   // Fire immediately so the customer sees the blue ticks and typing indicator
   // right away; it runs in parallel with the work below (and never throws)
@@ -113,8 +113,9 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
   const history = await db.select({ role: messages.role, content: messages.content })
     .from(messages)
     .where(eq(messages.customerId, customer!.id))
-    .orderBy(asc(messages.createdAt), asc(messages.id))
-    .then(rows => rows.slice(-HISTORY_LIMIT))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(HISTORY_LIMIT)
+    .then(rows => rows.reverse())
 
   const reply = await generateReply(
     customer!.id,
@@ -125,7 +126,7 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
     ...(reply.text ? [reply.text] : []),
     ...reply.interactive.map(describeInteractive),
   ].join('\n')
-  console.log('[agent] reply for %s: %s', message.from, historyContent)
+  console.log('[agent] reply generated')
 
   await db.insert(messages).values({
     customerId: customer!.id,
@@ -138,6 +139,6 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
   for (const interactive of reply.interactive) {
     await sendInteractive(message.from, interactive)
   }
-  console.log('[webhook] reply delivered to %s', message.from)
+  console.log('[webhook] reply delivered')
   await readReceipt
 }
