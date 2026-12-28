@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
         // Never fail the whole webhook over one message: Meta would retry
         // the batch and other customers would get duplicate processing.
         await handleMessage(message, contactName).catch((error) => {
-          console.error('Failed to handle WhatsApp message', message.id, error)
+          console.error('[webhook] message processing failed', error instanceof Error ? error.name : 'unknown')
         })
       }
     }
@@ -73,7 +73,7 @@ function describeInteractive(message: OutgoingInteractive) {
 }
 
 async function handleMessage(message: WhatsAppIncomingMessage, contactName: string | undefined) {
-  console.log('[webhook] message %s (type: %s)', message.id, message.type)
+  console.log('[webhook] incoming message type: %s', message.type)
 
   // Fire immediately so the customer sees the blue ticks and typing indicator
   // right away; it runs in parallel with the work below (and never throws)
@@ -105,7 +105,7 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
     .onConflictDoNothing({ target: messages.waMessageId })
     .returning({ id: messages.id })
   if (inserted.length === 0) {
-    console.log('[webhook] duplicate delivery of %s, skipping', message.id)
+    console.log('[webhook] duplicate delivery skipped')
     await readReceipt
     return
   }
