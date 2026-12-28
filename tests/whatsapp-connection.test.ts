@@ -57,3 +57,29 @@ test('failed sandbox lookup cannot prove that phone is absent', async (t) => {
   assert.equal(result.phoneLinked,null)
   assert.equal(result.canSubscribe,false)
 })
+
+test('digit-only runtime config values match string Meta identifiers', async (t) => {
+  const numericConfig = { ...cfg, whatsappBusinessAccountId: 1477051987869585, whatsappAppId: 1071610865964354, whatsappPhoneNumberId: 1446764941861101 }
+  let connected = false
+  t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
+    if (url.pathname.endsWith('debug_token')) return Response.json({data:{is_valid:true,app_id:'1071610865964354',scopes:['whatsapp_business_management','whatsapp_business_messaging']}})
+    if (url.pathname.endsWith('phone_numbers')) return Response.json({data:[{id:'1446764941861101'}]})
+    if (url.pathname.endsWith('1446764941861101')) return Response.json({id:'1446764941861101'})
+    if (options.method === 'POST') { assert.ok(url.pathname.endsWith('1477051987869585/subscribed_apps')); connected = true; return Response.json({success:true}) }
+    return Response.json({data:connected ? [{whatsapp_business_api_data:{id:'1071610865964354'}}] : []})
+  })
+  const result = await inspectWhatsAppConnection(numericConfig)
+  assert.equal(result.phoneAccessible,true)
+  assert.equal(result.phoneLinked,true)
+  assert.equal(result.tokenAppMatches,true)
+  assert.equal(result.canSubscribe,true)
+  assert.equal((await subscribeWhatsAppAccount(numericConfig)).verified,true)
+})
+test('unsafe numeric runtime IDs are rejected before calling Graph', async (t) => {
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({data:[]}) })
+  const result = await inspectWhatsAppConnection({...cfg, whatsappPhoneNumberId: Number.MAX_SAFE_INTEGER + 1})
+  assert.equal(result.configured,false)
+  assert.equal(result.canSubscribe,false)
+  assert.equal(calls,0)
+})
