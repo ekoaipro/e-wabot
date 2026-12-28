@@ -7,6 +7,8 @@ const links: NavigationMenuItem[] = [
   { label: 'Products', icon: 'i-lucide-package', to: '/admin/products' },
   { label: 'Orders', icon: 'i-lucide-receipt', to: '/admin/orders' },
   { label: 'Conversations', icon: 'i-lucide-message-circle', to: '/admin/conversations' },
+  { label: 'WhatsApp', icon: 'i-lucide-smartphone', to: '/admin/whatsapp' },
+  { label: 'Uji Gemini AI', icon: 'i-lucide-sparkles', to: '/admin/ai-test' },
 ]
 
 const signingOut = shallowRef(false)
