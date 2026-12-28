@@ -15,7 +15,7 @@ const form = reactive({
   name: props.product?.name ?? '',
   description: props.product?.description ?? '',
   price: props.product ? props.product.priceCents / 100 : 0,
-  currency: props.product?.currency ?? 'USD',
+  currency: props.product?.currency ?? 'IDR',
   stock: props.product?.stock ?? 0,
   imageUrl: props.product?.imageUrl ?? '',
 })
@@ -44,7 +44,7 @@ async function submit() {
     emit('saved')
   }
   catch {
-    error.value = 'Could not save the product — check the values and try again.'
+    error.value = 'Produk gagal disimpan. Periksa data dan coba lagi.'
   }
   finally {
     saving.value = false
@@ -56,30 +56,30 @@ async function submit() {
   <UCard class="mb-6">
     <template #header>
       <h2 class="font-semibold">
-        {{ product ? `Edit “${product.name}”` : 'New product' }}
+        {{ product ? `Edit “${product.name}”` : 'Tambah produk' }}
       </h2>
     </template>
 
     <form class="space-y-4" @submit.prevent="submit">
-      <UFormField label="Name" name="name" required>
+      <UFormField label="Nama" name="name" required>
         <UInput v-model="form.name" required maxlength="200" class="w-full" />
       </UFormField>
 
-      <UFormField label="Description" name="description">
+      <UFormField label="Deskripsi" name="description">
         <UTextarea v-model="form.description" :rows="2" maxlength="2000" class="w-full" />
       </UFormField>
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <UFormField label="Price" name="price" required>
-          <UInputNumber v-model="form.price" :min="0" :step="0.01" class="w-full" />
+        <UFormField label="Harga" name="price" required>
+          <UInputNumber v-model="form.price" :min="0" :step="1" class="w-full" />
         </UFormField>
-        <UFormField label="Currency" name="currency" required>
+        <UFormField label="Mata uang" name="currency" required>
           <UInput v-model="form.currency" maxlength="3" minlength="3" required class="w-full" />
         </UFormField>
-        <UFormField label="Stock" name="stock" required>
+        <UFormField label="Stok" name="stock" required>
           <UInputNumber v-model="form.stock" :min="0" :step="1" class="w-full" />
         </UFormField>
-        <UFormField label="Image URL" name="imageUrl">
+        <UFormField label="URL gambar" name="imageUrl">
           <UInput v-model="form.imageUrl" type="url" placeholder="https://…" class="w-full" />
         </UFormField>
       </div>
@@ -93,8 +93,8 @@ async function submit() {
       />
 
       <div class="flex justify-end gap-2">
-        <UButton label="Cancel" color="neutral" variant="ghost" @click="emit('cancel')" />
-        <UButton type="submit" label="Save product" :loading="saving" />
+        <UButton label="Batal" color="neutral" variant="ghost" @click="emit('cancel')" />
+        <UButton type="submit" label="Simpan produk" :loading="saving" />
       </div>
     </form>
   </UCard>
