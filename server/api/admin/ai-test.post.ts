@@ -15,12 +15,12 @@ export default defineEventHandler(async (event) => {
 
   try {
     const result = await generateText({
-      model: google('gemini-2.5-flash-lite'),
+      model: google('gemini-3.5-flash-lite'),
       system: 'You are a helpful WhatsApp shop assistant. Reply briefly in Indonesian. This is a safe connectivity test; do not access or modify customer data or place orders.',
       prompt: body.prompt,
       maxOutputTokens: 200,
     })
-    return { ok: true, model: 'gemini-2.5-flash-lite', reply: result.text }
+    return { ok: true, model: 'gemini-3.5-flash-lite', reply: result.text }
   }
   catch (error) {
     console.error('[admin-ai-test] Gemini request failed', error)

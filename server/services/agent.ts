@@ -395,7 +395,7 @@ export function extractMarkerInteractive(text: string, queue: OutgoingInteractiv
 export async function generateReply(customerId: number, conversation: ModelMessage[]): Promise<AgentReply> {
   const queue: OutgoingInteractive[] = []
   const result = await generateText({
-    model: google(process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite'),
+    model: google(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
     system: SYSTEM_PROMPT,
     messages: conversation,
     tools: { ...buildTools(customerId), ...buildUiTools(queue) },
