@@ -5,7 +5,7 @@ import { generateText, hasToolCall, stepCountIs, tool } from 'ai'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { useDb } from '../db'
-import { cartItems, orderItems, orders, products } from '../db/schema'
+import { cartItems, orders, products } from '../db/schema'
 
 const SYSTEM_PROMPT = `You are a friendly shopping assistant for an online store, chatting with customers on WhatsApp.
 
@@ -151,52 +151,32 @@ function buildTools(customerId: number) {
       description: 'Place an order for everything in the cart. Only call this after the customer explicitly confirmed.',
       inputSchema: z.object({}),
       execute: async () => {
-        const items = await db.select({
-          productId: products.id,
-          name: products.name,
-          quantity: cartItems.quantity,
-          priceCents: products.priceCents,
-          currency: products.currency,
-        })
-          .from(cartItems)
-          .innerJoin(products, eq(cartItems.productId, products.id))
-          .where(eq(cartItems.customerId, customerId))
-        if (items.length === 0) {
-          return { error: 'The cart is empty' }
-        }
-        // Revalidate current catalog before creating the order.
-        const latest = await db.select().from(products)
-          .where(inArray(products.id, items.map(item => item.productId)))
-        for (const item of items) {
-          const product = latest.find(row => row.id === item.productId)
-          if (!product || !product.active) {
-            return { error: `Product ${item.name} is no longer available. Please update your cart.` }
+        // Requires server/db/migrations/0001_atomic_checkout.sql on the target DB.
+        // One database function atomically locks inventory, creates the order,
+        // decrements stock, and clears the cart.
+        try {
+          const result = await db.execute(sql`
+            SELECT order_id, total_cents, order_currency
+            FROM checkout_customer_cart(${customerId})
+          `)
+          const row = result.rows[0] as {
+            order_id: number
+            total_cents: string | number
+            order_currency: string
+          } | undefined
+          if (!row) {
+            return { error: 'Checkout returned no order. Please contact the store.' }
           }
-          if (product.stock < item.quantity) {
-            return { error: `Only ${product.stock} units of ${product.name} remain. Please update your cart.` }
+          return {
+            orderId: row.order_id,
+            total: formatPrice(Number(row.total_cents), row.order_currency),
+            status: 'pending',
           }
         }
-        if (new Set(items.map(item => item.currency)).size !== 1) {
-          return { error: 'Cart contains multiple currencies. Please checkout one currency at a time.' }
+        catch (error) {
+          console.error('[checkout] database checkout failed', error instanceof Error ? error.message : 'unknown')
+          return { error: 'Checkout could not be completed. Please review your cart and try again.' }
         }
-        const totalCents = items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0)
-        if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
-          return { error: 'Invalid cart total. Please contact the store.' }
-        }
-        const currency = items[0]!.currency
-
-        const [order] = await db.insert(orders)
-          .values({ customerId, totalCents, currency })
-          .returning({ id: orders.id })
-        await db.insert(orderItems).values(items.map(item => ({
-          orderId: order!.id,
-          productId: item.productId,
-          quantity: item.quantity,
-          priceCents: item.priceCents,
-        })))
-        await db.delete(cartItems).where(eq(cartItems.customerId, customerId))
-
-        return { orderId: order!.id, total: formatPrice(totalCents, currency), status: 'pending' }
       },
     }),
 
