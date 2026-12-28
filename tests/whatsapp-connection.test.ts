@@ -34,3 +34,26 @@ test('expired and inaccessible Graph data are reported without raw credentials',
   assert.equal(result.errors.token?.code,190)
   assert.equal(JSON.stringify(result).includes('fake-token'),false)
 })
+
+test('sandbox-only phone is recognized for the expected WABA', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname.endsWith('debug_token')) return Response.json({data:{is_valid:true,app_id:cfg.whatsappAppId,scopes:['whatsapp_business_management'],granular_scopes:[{scope:'whatsapp_business_management',target_ids:[cfg.whatsappBusinessAccountId]}]}})
+    if (url.pathname.endsWith('phone_numbers')) return Response.json({data:url.searchParams.has('filtering') ? [{id:cfg.whatsappPhoneNumberId}] : []})
+    if (url.pathname.endsWith(cfg.whatsappPhoneNumberId)) return Response.json({id:cfg.whatsappPhoneNumberId})
+    return Response.json({data:[]})
+  })
+  const result = await inspectWhatsAppConnection(cfg)
+  assert.equal(result.phoneLinkedNormal,false)
+  assert.equal(result.phoneLinkedSandbox,true)
+  assert.equal(result.canSubscribe,true)
+  assert.deepEqual(result.tokenWabaIds,[cfg.whatsappBusinessAccountId])
+})
+test('failed sandbox lookup cannot prove that phone is absent', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.searchParams.has('filtering')) return Response.json({error:{code:100}},{status:400})
+    return Response.json({data:[]})
+  })
+  const result = await inspectWhatsAppConnection(cfg)
+  assert.equal(result.phoneLinked,null)
+  assert.equal(result.canSubscribe,false)
+})

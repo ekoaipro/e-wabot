@@ -6,7 +6,8 @@ type Connection = {
   wabaId: string, appId: string, phoneNumberId: string, configured: boolean,
   tokenValid: boolean | null, tokenAppMatches: boolean | null,
   managementPermission: boolean | null, messagingPermission: boolean | null,
-  phoneLinked: boolean | null, appSubscribed: boolean | null, canSubscribe: boolean,
+  phoneLinked: boolean | null, phoneLinkedNormal: boolean | null, phoneLinkedSandbox: boolean | null,
+  phoneAccessible: boolean | null, availablePhoneIds: string[], tokenWabaIds: string[], appSubscribed: boolean | null, canSubscribe: boolean,
   expiresAt: number | null, errors: Record<string, DiagnosticError | null>,
 }
 const data = ref<Connection | null>(null)
@@ -19,7 +20,10 @@ const checks = computed(() => data.value ? [
   { label: 'Token milik aplikasi ini', value: data.value.tokenAppMatches },
   { label: 'Izin whatsapp_business_management', value: data.value.managementPermission },
   { label: 'Izin whatsapp_business_messaging', value: data.value.messagingPermission },
-  { label: 'Nomor terdaftar di WABA', value: data.value.phoneLinked },
+  { label: 'Phone Number ID dapat diakses langsung', value: data.value.phoneAccessible },
+  { label: 'Nomor di daftar WABA biasa', value: data.value.phoneLinkedNormal },
+  { label: 'Nomor di daftar WABA sandbox', value: data.value.phoneLinkedSandbox },
+  { label: 'Nomor terkait WABA (biasa atau sandbox)', value: data.value.phoneLinked },
   { label: 'Aplikasi berlangganan webhook WABA', value: data.value.appSubscribed },
 ] : [])
 const diagnostics = computed(() => data.value ? Object.entries(data.value.errors).filter(([,error]) => error !== null) : [])
@@ -76,6 +80,14 @@ async function subscribe() {
         <span class="text-sm">{{ item.label }}</span>
         <UBadge :color="item.value === true ? 'success' : item.value === false ? 'error' : 'warning'" variant="subtle">{{ displayStatus(item.value) }}</UBadge>
       </div>
+      <div class="mt-4 rounded-lg border border-default p-3 text-sm space-y-2">
+        <p class="font-medium">Phone Number ID yang ditemukan di WABA</p>
+        <p v-if="!data.availablePhoneIds.length" class="text-muted">Tidak ada ID nomor yang dikembalikan oleh pemeriksaan.</p>
+        <p v-for="id in data.availablePhoneIds" :key="id" class="font-mono break-all">{{ id }}</p>
+        <p class="font-medium mt-3">WABA target dari izin token (jika diberikan Meta)</p>
+        <p v-if="!data.tokenWabaIds.length" class="text-muted">Meta tidak memberikan target WABA spesifik.</p>
+        <p v-for="id in data.tokenWabaIds" :key="id" class="font-mono break-all">{{ id }}</p>
+      </div>
       <p v-if="data.expiresAt" class="text-xs text-muted mt-2">Token berakhir: {{ new Date(data.expiresAt * 1000).toLocaleString('id-ID') }}</p>
       <UAlert v-if="expired" class="mt-4" color="warning" title="Token tidak valid atau kedaluwarsa" description="Perbarui token pada pengaturan Vercel, redeploy, lalu periksa kembali. Jangan bagikan token melalui chat." />
       <div v-if="diagnostics.length" class="text-sm mt-4 text-muted">
@@ -83,7 +95,7 @@ async function subscribe() {
       </div>
       <div class="mt-5 flex flex-wrap items-center gap-3">
         <UButton v-if="data.canSubscribe" icon="i-lucide-link" :loading="pending" @click="subscribe">Hubungkan WABA</UButton>
-        <span v-if="data.appSubscribed === false && !data.canSubscribe" class="text-sm text-muted">Perbaiki token, izin atau nomor yang belum sesuai sebelum menghubungkan WABA.</span>
+        <span v-if="data.appSubscribed === false && !data.canSubscribe" class="text-sm text-muted">Cocokkan Phone Number ID dan WABA dengan daftar yang ditemukan. Langganan tidak dilakukan sebelum keterkaitan nomor terverifikasi.</span>
         <NuxtLink to="/admin/conversations" class="text-sm text-primary underline">Buka Conversations</NuxtLink>
       </div>
     </UCard>
