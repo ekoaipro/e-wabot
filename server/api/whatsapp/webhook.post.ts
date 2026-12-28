@@ -2,9 +2,11 @@ import type { ModelMessage } from 'ai'
 import type { OutgoingInteractive, WhatsAppIncomingMessage, WhatsAppWebhookPayload } from '../../services/whatsapp'
 import { asc, eq } from 'drizzle-orm'
 import { useDb } from '../../db'
-import { customers, messages } from '../../db/schema'
+import { customers, messages, whatsappOutbox } from '../../db/schema'
+import { retryDeadline } from '../../services/delivery-policy'
+import { sendOutboxItem } from '../../services/outbox'
 import { generateReply } from '../../services/agent'
-import { markAsRead, sendInteractive, sendTextMessage, verifyWebhookSignature } from '../../services/whatsapp'
+import { markAsRead, verifyWebhookSignature } from '../../services/whatsapp'
 
 // How much recent conversation the agent sees per turn
 const HISTORY_LIMIT = 20
@@ -28,12 +30,12 @@ export default defineEventHandler(async (event) => {
       if (change.field !== 'messages') {
         continue
       }
-      const contactName = change.value.contacts?.[0]?.profile?.name
       for (const message of change.value.messages ?? []) {
+        const contactName = change.value.contacts?.find(contact => contact.wa_id === message.from)?.profile?.name
         // Never fail the whole webhook over one message: Meta would retry
         // the batch and other customers would get duplicate processing.
-        await handleMessage(message, contactName).catch((error) => {
-          console.error('Failed to handle WhatsApp message', message.id, error)
+        await handleMessage(message, contactName).catch(() => {
+          console.error('[webhook] message processing failed')
         })
       }
     }
@@ -74,18 +76,12 @@ function describeInteractive(message: OutgoingInteractive) {
 }
 
 async function handleMessage(message: WhatsAppIncomingMessage, contactName: string | undefined) {
-  console.log('[webhook] message %s from %s (type: %s)', message.id, message.from, message.type)
 
   // Fire immediately so the customer sees the blue ticks and typing indicator
   // right away; it runs in parallel with the work below (and never throws)
   const readReceipt = markAsRead(message.id)
 
   const userContent = extractUserContent(message)
-  if (!userContent) {
-    await sendTextMessage(message.from, 'Sorry, I can only read text messages for now 🙏')
-    await readReceipt
-    return
-  }
 
   const db = useDb()
 
@@ -100,13 +96,13 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
     .values({
       customerId: customer!.id,
       role: 'user',
-      content: userContent,
+      content: userContent ?? '[Pesan non-teks]',
       waMessageId: message.id,
     })
     .onConflictDoNothing({ target: messages.waMessageId })
     .returning({ id: messages.id })
   if (inserted.length === 0) {
-    console.log('[webhook] duplicate delivery of %s, skipping', message.id)
+    console.log('[webhook] duplicate delivery skipped')
     await readReceipt
     return
   }
@@ -117,28 +113,28 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
     .orderBy(asc(messages.createdAt), asc(messages.id))
     .then(rows => rows.slice(-HISTORY_LIMIT))
 
-  const reply = await generateReply(
+  const reply = userContent ? await generateReply(
     customer!.id,
     history.map(row => ({ role: row.role, content: row.content }) satisfies ModelMessage),
-  )
+  ) : { text: 'Maaf, saat ini saya hanya dapat membaca pesan teks. 🙏', interactive: [] }
 
   const historyContent = [
     ...(reply.text ? [reply.text] : []),
     ...reply.interactive.map(describeInteractive),
   ].join('\n')
-  console.log('[agent] reply for %s: %s', message.from, historyContent)
-
-  await db.insert(messages).values({
-    customerId: customer!.id,
-    role: 'assistant',
-    content: historyContent,
-  })
-  if (reply.text) {
-    await sendTextMessage(message.from, reply.text)
+  const parts = [
+    ...(reply.text ? [{ kind: 'text' as const, text: reply.text }] : []),
+    ...reply.interactive,
+  ]
+  const [, queued] = await db.batch([
+    db.insert(messages).values({ customerId: customer!.id, role: 'assistant', content: historyContent }),
+    db.insert(whatsappOutbox).values(parts.map((part, position) => ({
+      inboundId: inserted[0]!.id, customerId: customer!.id, position,
+      payload: part, retryUntil: retryDeadline(message.timestamp),
+    }))).returning({ id: whatsappOutbox.id }),
+  ])
+  for (const item of queued) {
+    await sendOutboxItem(item.id)
   }
-  for (const interactive of reply.interactive) {
-    await sendInteractive(message.from, interactive)
-  }
-  console.log('[webhook] reply delivered to %s', message.from)
   await readReceipt
 }

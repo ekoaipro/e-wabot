@@ -4,13 +4,32 @@ import { shallowRef, watch } from 'vue'
 
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 
-const { data: conversations, status } = useFetch<Conversation[]>('/api/admin/conversations', { lazy: true })
+const { data: conversations, status, refresh } = useFetch<Conversation[]>('/api/admin/conversations', { lazy: true })
 
 const selectedId = shallowRef<number | null>(null)
 const messages = shallowRef<ChatMessage[]>([])
 const loadingThread = shallowRef(false)
+const threadError = shallowRef('')
+const refreshKey = shallowRef(0)
+const retrying = shallowRef<number | null>(null)
+const retryError = shallowRef('')
+interface OutboxItem { id: number, text: string, status: string, attempts: number, errorCode: number | null, canRetry: boolean }
+const outbox = shallowRef<OutboxItem[]>([])
+const labels: Record<string, string> = { queued: 'Antrean', sending: 'Belum terkonfirmasi', accepted: 'Diterima Meta (belum tentu sampai)', failed: 'Ditolak Meta', unknown: 'Belum terkonfirmasi' }
+async function refreshAll() { await refresh(); refreshKey.value++ }
+async function retry(item: OutboxItem) {
+  if (!item.canRetry || retrying.value !== null || !window.confirm('Kirim ulang balasan ini?')) return
+  retrying.value = item.id
+  retryError.value = ''
+  try { await $fetch(`/api/admin/outbox/${item.id}/retry`, { method: 'POST' }) }
+  catch { retryError.value = 'Percobaan ulang gagal atau tidak dapat dilakukan. Periksa status terbaru.' }
+  finally { retrying.value = null; refreshKey.value++ }
+}
 
-watch(selectedId, async (id, _prev, onCleanup) => {
+watch([selectedId, refreshKey], async ([id], _prev, onCleanup) => {
+  threadError.value = ''
+  messages.value = []
+  outbox.value = []
   if (id === null) {
     messages.value = []
     return
@@ -21,10 +40,17 @@ watch(selectedId, async (id, _prev, onCleanup) => {
   })
   loadingThread.value = true
   try {
-    const thread = await $fetch<ChatMessage[]>(`/api/admin/conversations/${id}`)
+    const [thread, deliveries] = await Promise.all([
+      $fetch<ChatMessage[]>(`/api/admin/conversations/${id}`),
+      $fetch<OutboxItem[]>(`/api/admin/conversations/${id}/outbox`),
+    ])
     if (!cancelled) {
       messages.value = thread
+      outbox.value = deliveries
     }
+  }
+  catch {
+    if (!cancelled) threadError.value = 'Percakapan atau status pengiriman gagal dimuat. Klik Muat ulang.'
   }
   finally {
     if (!cancelled) {
@@ -36,12 +62,14 @@ watch(selectedId, async (id, _prev, onCleanup) => {
 
 <template>
   <div>
-    <h1 class="mb-6 text-2xl font-bold">
-      Conversations
-    </h1>
+    <div class="mb-6 flex items-center justify-between">
+      <h1 class="text-2xl font-bold">Conversations</h1>
+      <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" @click="refreshAll">Muat ulang</UButton>
+    </div>
 
     <div class="grid items-start gap-4 md:grid-cols-[280px_1fr]">
-      <div v-if="status === 'pending'" class="space-y-2">
+      <p v-if="status === 'error'" class="text-error">Daftar pelanggan gagal dimuat.</p>
+      <div v-else-if="status === 'pending'" class="space-y-2">
         <USkeleton v-for="i in 4" :key="i" class="h-14 rounded-lg" />
       </div>
 
@@ -76,7 +104,22 @@ watch(selectedId, async (id, _prev, onCleanup) => {
           <USkeleton class="ml-auto h-10 w-2/3 rounded-lg" />
           <USkeleton class="h-10 w-1/2 rounded-lg" />
         </div>
-        <AdminChatThread v-else :messages="messages" />
+        <p v-else-if="threadError" class="text-error text-sm">{{ threadError }}</p>
+        <template v-else>
+          <AdminChatThread :messages="messages" />
+          <UCard v-if="outbox.length" class="mt-4">
+            <h2 class="font-semibold mb-3">Status pengiriman bot</h2>
+            <p v-if="retryError" class="text-error text-sm mb-2">{{ retryError }}</p>
+            <div v-for="item in outbox" :key="item.id" class="border-b border-default py-3 last:border-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-medium">{{ labels[item.status] || item.status }}</span>
+                <UButton v-if="item.canRetry" size="xs" variant="outline" :loading="retrying === item.id" :disabled="retrying !== null" @click="retry(item)">Kirim ulang</UButton>
+              </div>
+              <p class="text-xs text-muted">Percobaan: {{ item.attempts }}<span v-if="item.errorCode"> · Kode Meta: {{ item.errorCode }}</span></p>
+              <p class="text-sm whitespace-pre-wrap break-words mt-1">{{ item.text }}</p>
+            </div>
+          </UCard>
+        </template>
       </div>
     </div>
   </div>

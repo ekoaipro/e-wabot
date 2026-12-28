@@ -1,4 +1,8 @@
-import { boolean, integer, pgTable, serial, text, timestamp, unique, varchar } from 'drizzle-orm/pg-core'
+import { boolean, integer, jsonb, pgTable, index, serial, text, timestamp, unique, varchar } from 'drizzle-orm/pg-core'
+
+import type { OutgoingInteractive } from '../services/whatsapp'
+
+export type OutboxPayload = { kind: 'text', text: string } | OutgoingInteractive
 
 export const products = pgTable('products', {
   id: serial('id').primaryKey(),
@@ -55,3 +59,19 @@ export const orderItems = pgTable('order_items', {
   // Unit price captured at purchase time, so later catalog edits don't rewrite history
   priceCents: integer('price_cents').notNull(),
 })
+
+export const whatsappOutbox = pgTable('whatsapp_outbox', {
+  id: serial('id').primaryKey(),
+  inboundId: integer('inbound_id').notNull().references(() => messages.id),
+  customerId: integer('customer_id').notNull().references(() => customers.id),
+  position: integer('position').notNull(),
+  payload: jsonb('payload').notNull().$type<OutboxPayload>(),
+  status: varchar('status', { length: 20 }).notNull().default('queued')
+    .$type<'queued' | 'sending' | 'accepted' | 'failed' | 'unknown'>(),
+  attempts: integer('attempts').notNull().default(0),
+  graphMessageId: text('graph_message_id'),
+  errorCode: integer('error_code'),
+  retryUntil: timestamp('retry_until', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [unique().on(table.inboundId, table.position), index('whatsapp_outbox_customer_idx').on(table.customerId, table.id)])
