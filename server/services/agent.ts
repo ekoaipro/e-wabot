@@ -164,7 +164,25 @@ function buildTools(customerId: number) {
         if (items.length === 0) {
           return { error: 'The cart is empty' }
         }
+        // Revalidate current catalog before creating the order.
+        const latest = await db.select().from(products)
+          .where(inArray(products.id, items.map(item => item.productId)))
+        for (const item of items) {
+          const product = latest.find(row => row.id === item.productId)
+          if (!product || !product.active) {
+            return { error: `Product ${item.name} is no longer available. Please update your cart.` }
+          }
+          if (product.stock < item.quantity) {
+            return { error: `Only ${product.stock} units of ${product.name} remain. Please update your cart.` }
+          }
+        }
+        if (new Set(items.map(item => item.currency)).size !== 1) {
+          return { error: 'Cart contains multiple currencies. Please checkout one currency at a time.' }
+        }
         const totalCents = items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0)
+        if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
+          return { error: 'Invalid cart total. Please contact the store.' }
+        }
         const currency = items[0]!.currency
 
         const [order] = await db.insert(orders)
