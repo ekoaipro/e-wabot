@@ -28,6 +28,10 @@ export default defineNuxtConfig({
     // Account identifiers (not secrets); override for a different Meta account.
     whatsappBusinessAccountId: '1477051987869585',
     whatsappAppId: '1071610865964354',
+    public: {
+      whatsappEmbeddedSignupConfigId: '1493971008795609',
+      whatsappEmbeddedSignupAppId: '1071610865964354',
+    },
     whatsappVerifyToken: '',
     whatsappAppSecret: '',
     // Admin dashboard auth
