@@ -32,6 +32,8 @@ export default defineNuxtConfig({
     whatsappAppSecret: '',
     // Admin dashboard auth
     adminPassword: '',
+    // Separate, optional reviewer-only password (NUXT_REVIEWER_PASSWORD).
+    reviewerPassword: '',
     sessionPassword: '',
   },
 })
