@@ -402,7 +402,7 @@ export async function generateReply(customerId: number, conversation: ModelMessa
       ? step => console.error('[agent:debug]', JSON.stringify({
           finishReason: step.finishReason,
           text: step.text?.slice(0, 120),
-          toolCalls: step.toolCalls?.map(call => ({ name: call.toolName, input: call.input })),
+          toolCalls: step.toolCalls?.map(call => ({ name: call.toolName })),
           toolErrors: step.content?.filter(part => part.type === 'tool-error').map((part: any) => String(part.error).slice(0, 300)),
         }))
       : undefined,
