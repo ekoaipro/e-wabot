@@ -34,7 +34,7 @@ Interactive messages (prefer these — tapping beats typing):
 - A customer message like [Selected: … (id: …)] means they tapped one of your options — act on it directly.`
 
 function formatPrice(cents: number, currency: string) {
-  return `${(cents / 100).toFixed(2)} ${currency}`
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency, minimumFractionDigits: currency === 'IDR' ? 0 : 2, maximumFractionDigits: currency === 'IDR' ? 0 : 2 }).format(cents / 100)
 }
 
 function toProductSummary(product: typeof products.$inferSelect) {
