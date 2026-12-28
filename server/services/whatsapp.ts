@@ -10,6 +10,7 @@ export interface WhatsAppIncomingMessage {
   from: string
   id: string
   type: string
+  timestamp?: string
   text?: { body: string }
   interactive?: {
     type: string
@@ -44,7 +45,7 @@ export interface WhatsAppWebhookPayload {
  * an HMAC-SHA256 of the raw request body keyed with the app secret.
  */
 export function verifyWebhookSignature(rawBody: string, signatureHeader: string | undefined, appSecret: string) {
-  if (!signatureHeader?.startsWith('sha256=')) {
+  if (!appSecret || !signatureHeader?.startsWith('sha256=')) {
     return false
   }
   const expected = createHmac('sha256', appSecret).update(rawBody).digest()
@@ -54,8 +55,10 @@ export function verifyWebhookSignature(rawBody: string, signatureHeader: string 
 
 async function callGraphApi(path: string, body: Record<string, unknown>) {
   const config = useRuntimeConfig()
-  return $fetch(`${GRAPH_API_URL}/${config.whatsappPhoneNumberId}/${path}`, {
+  return $fetch<{ messages?: { id: string }[] }>(`${GRAPH_API_URL}/${config.whatsappPhoneNumberId}/${path}`, {
     method: 'POST',
+    retry: 0,
+    timeout: 15000,
     headers: { Authorization: `Bearer ${config.whatsappAccessToken}` },
     body,
   })
@@ -64,7 +67,7 @@ async function callGraphApi(path: string, body: Record<string, unknown>) {
 export async function sendTextMessage(to: string, text: string) {
   const body = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH - 1)}…` : text
   try {
-    await callGraphApi('messages', {
+    return await callGraphApi('messages', {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to,
@@ -73,8 +76,7 @@ export async function sendTextMessage(to: string, text: string) {
     })
   }
   catch (error: any) {
-    // Surface the Graph API error payload — it names the exact cause
-    // (expired token, recipient not in allowed list, 24h window, …)
+    // Only log numeric diagnostics, not the response payload.
     console.error('[whatsapp] send failed:', { status: error?.statusCode ?? error?.status, code: error?.data?.error?.code ?? 'unknown' })
     throw error
   }
@@ -108,14 +110,13 @@ function buildCarousel(message: Extract<OutgoingInteractive, { kind: 'carousel' 
 export async function sendInteractive(to: string, message: OutgoingInteractive) {
   if (message.kind === 'carousel') {
     try {
-      await callGraphApi('messages', {
+      return await callGraphApi('messages', {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to,
         type: 'interactive',
         interactive: buildCarousel(message),
       })
-      return
     }
     catch (error: any) {
       console.error('[whatsapp] carousel send failed:', { status: error?.statusCode ?? error?.status, code: error?.data?.error?.code ?? 'unknown' })
@@ -152,7 +153,7 @@ export async function sendInteractive(to: string, message: OutgoingInteractive) 
       }
 
   try {
-    await callGraphApi('messages', {
+    return await callGraphApi('messages', {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to,
