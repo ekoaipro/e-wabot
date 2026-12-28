@@ -12,6 +12,7 @@ type Connection = {
 }
 const data = ref<Connection | null>(null)
 const pending = ref(false)
+const candidateMode = ref(false)
 const notice = ref('')
 const failure = ref('')
 const checks = computed(() => data.value ? [
@@ -29,17 +30,18 @@ const checks = computed(() => data.value ? [
 const diagnostics = computed(() => data.value ? Object.entries(data.value.errors).filter(([,error]) => error !== null) : [])
 const expired = computed(() => data.value?.tokenValid === false || diagnostics.value.some(([,error]) => error?.code === 190))
 const displayStatus = (value: boolean | null) => value === true ? 'Berhasil' : value === false ? 'Belum sesuai' : 'Belum terverifikasi'
-async function check() {
+async function check(candidate = false) {
+  candidateMode.value = candidate
   pending.value = true
   notice.value = ''
   failure.value = ''
   data.value = null
-  try { data.value = await $fetch<Connection>('/api/admin/whatsapp-connection') }
+  try { data.value = candidate ? await $fetch<Connection>('/api/admin/whatsapp-candidate', { query: { wabaId: '1841088763862164', phoneNumberId: '1445884345284058' } }) : await $fetch<Connection>('/api/admin/whatsapp-connection') }
   catch { failure.value = 'Pemeriksaan gagal. Pastikan Anda masih masuk dashboard, kemudian coba lagi.' }
   finally { pending.value = false }
 }
 async function subscribe() {
-  if (!data.value?.canSubscribe || pending.value) return
+  if (candidateMode.value || !data.value?.canSubscribe || pending.value) return
   if (!window.confirm('Hubungkan aplikasi Ecommerce WA Bot ke WABA ' + data.value.wabaId + '? Meta akan mengirim event akun ini ke webhook yang sudah dikonfigurasi.')) return
   pending.value = true
   notice.value = ''
@@ -63,8 +65,10 @@ async function subscribe() {
         <h1 class="text-2xl font-bold">Koneksi WhatsApp</h1>
         <p class="text-sm text-muted mt-1">Periksa token, akun bisnis, dan langganan webhook Meta.</p>
       </div>
-      <UButton icon="i-lucide-refresh-cw" :loading="pending" @click="check">Periksa koneksi</UButton>
+      <UButton icon="i-lucide-refresh-cw" :loading="pending" @click="check()">Periksa koneksi</UButton>
     </div>
+    <UCard><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="font-semibold">Nomor asli +62 895-3227-83720</p><p class="text-sm text-muted">Periksa akses token saat ini ke WABA baru tanpa mengganti nomor aktif.</p></div><UButton variant="outline" :loading="pending" @click="check(true)">Periksa kandidat nomor asli</UButton></div></UCard>
+    <UAlert v-if="candidateMode && data" color="info" title="Pemeriksaan kandidat (bukan nomor aktif)" description="Tidak mengubah konfigurasi atau langganan webhook." />
     <UAlert v-if="notice" color="success" title="Koneksi" :description="notice" />
     <UAlert v-if="failure" color="error" title="Perlu perhatian" :description="failure" />
     <UCard v-if="!data && !pending && !failure">
@@ -94,7 +98,7 @@ async function subscribe() {
         <p v-for="[name,error] in diagnostics" :key="name">{{ name }}: HTTP {{ error?.httpStatus ?? 'tidak tersedia' }} · Kode Meta {{ error?.code ?? 'tidak tersedia' }}</p>
       </div>
       <div class="mt-5 flex flex-wrap items-center gap-3">
-        <UButton v-if="data.canSubscribe" icon="i-lucide-link" :loading="pending" @click="subscribe">Hubungkan WABA</UButton>
+        <UButton v-if="data.canSubscribe && !candidateMode" icon="i-lucide-link" :loading="pending" @click="subscribe">Hubungkan WABA</UButton>
         <span v-if="data.appSubscribed === false && !data.canSubscribe" class="text-sm text-muted">Cocokkan Phone Number ID dan WABA dengan daftar yang ditemukan. Langganan tidak dilakukan sebelum keterkaitan nomor terverifikasi.</span>
         <NuxtLink to="/admin/conversations" class="text-sm text-primary underline">Buka Conversations</NuxtLink>
       </div>

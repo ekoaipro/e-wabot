@@ -2,7 +2,10 @@ import { boolean, integer, jsonb, pgTable, index, serial, text, timestamp, uniqu
 
 import type { OutgoingInteractive } from '../services/whatsapp'
 
-export type OutboxPayload = { kind: 'text', text: string } | OutgoingInteractive
+import type { WhatsAppRoute } from '../services/whatsapp-routing'
+
+// Existing JSONB column; no schema migration. Legacy rows have no routing.
+export type OutboxPayload = ({ kind: 'text', text: string } | OutgoingInteractive) & { routing?: WhatsAppRoute }
 
 export const products = pgTable('products', {
   id: serial('id').primaryKey(),
