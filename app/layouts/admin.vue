@@ -4,10 +4,10 @@ import { shallowRef } from 'vue'
 
 const links: NavigationMenuItem[] = [
   { label: 'Dashboard', icon: 'i-lucide-layout-dashboard', to: '/admin', exact: true },
-  { label: 'Products', icon: 'i-lucide-package', to: '/admin/products' },
+  { label: 'Produk', icon: 'i-lucide-package', to: '/admin/products' },
   { label: 'Rekening & E-Wallet', icon: 'i-lucide-wallet', to: '/admin/payments' },
-  { label: 'Orders', icon: 'i-lucide-receipt', to: '/admin/orders' },
-  { label: 'Conversations', icon: 'i-lucide-message-circle', to: '/admin/conversations' },
+  { label: 'Pesanan', icon: 'i-lucide-receipt', to: '/admin/orders' },
+  { label: 'Percakapan', icon: 'i-lucide-message-circle', to: '/admin/conversations' },
   { label: 'WhatsApp', icon: 'i-lucide-smartphone', to: '/admin/whatsapp' },
   { label: 'Uji Gemini AI', icon: 'i-lucide-sparkles', to: '/admin/ai-test' },
 ]
@@ -31,7 +31,7 @@ async function logout() {
     <aside class="flex w-full shrink-0 flex-col border-b border-default bg-elevated/50 p-4 md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r">
       <div class="mb-4 flex items-center gap-2 px-1.5 font-bold">
         <span class="text-xl">🛍️</span>
-        <span>Shop Admin</span>
+        <span>Admin Toko</span>
       </div>
       <UNavigationMenu
         :items="links"
@@ -40,7 +40,7 @@ async function logout() {
       />
       <UButton
         icon="i-lucide-log-out"
-        label="Sign out"
+        label="Keluar"
         color="neutral"
         variant="ghost"
         :loading="signingOut"
