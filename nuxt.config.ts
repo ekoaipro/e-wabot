@@ -19,6 +19,8 @@ export default defineNuxtConfig({
     // The admin is a client-rendered app behind cookie auth — no SSR needed
     '/admin': { ssr: false },
     '/admin/**': { ssr: false },
+    '/reviewer': { ssr: false, headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    '/reviewer/**': { ssr: false, headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
   },
 
   runtimeConfig: {
