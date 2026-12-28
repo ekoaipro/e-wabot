@@ -1,5 +1,5 @@
-export default defineEventHandler(async (event) => {
-  const session = await useAdminSession(event)
-  await session.update({ reviewer: false })
+export default defineEventHandler((event) => {
+  protectReviewerMutation(event)
+  reviewerLogout(event)
   return { ok: true }
 })
