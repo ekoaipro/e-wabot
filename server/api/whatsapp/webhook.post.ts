@@ -20,7 +20,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const payload = JSON.parse(rawBody) as WhatsAppWebhookPayload
-  console.log('[webhook] received:', JSON.stringify(payload))
+  // Do not log raw webhook payloads: they contain customer phone numbers and messages.
+  console.log('[webhook] received event with %d entries', payload.entry?.length ?? 0)
 
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
@@ -90,7 +91,7 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
 
   const [customer] = await db.insert(customers)
     .values({ waId: message.from, name: contactName })
-    .onConflictDoUpdate({ target: customers.waId, set: { name: contactName } })
+    .onConflictDoUpdate({ target: customers.waId, set: contactName ? { name: contactName } : { waId: message.from } })
     .returning()
 
   // Recording the message first doubles as dedupe: Meta redelivers webhooks
