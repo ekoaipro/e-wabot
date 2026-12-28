@@ -75,7 +75,7 @@ export async function sendTextMessage(to: string, text: string) {
   catch (error: any) {
     // Surface the Graph API error payload — it names the exact cause
     // (expired token, recipient not in allowed list, 24h window, …)
-    console.error('[whatsapp] send failed:', JSON.stringify(error?.data ?? String(error)))
+    console.error('[whatsapp] send failed:', { status: error?.statusCode ?? error?.status, code: error?.data?.error?.code ?? 'unknown' })
     throw error
   }
 }
@@ -118,7 +118,7 @@ export async function sendInteractive(to: string, message: OutgoingInteractive) 
       return
     }
     catch (error: any) {
-      console.error('[whatsapp] carousel send failed:', JSON.stringify(error?.data ?? String(error)))
+      console.error('[whatsapp] carousel send failed:', { status: error?.statusCode ?? error?.status, code: error?.data?.error?.code ?? 'unknown' })
       throw error
     }
   }
@@ -161,7 +161,7 @@ export async function sendInteractive(to: string, message: OutgoingInteractive) 
     })
   }
   catch (error: any) {
-    console.error('[whatsapp] interactive send failed:', JSON.stringify(error?.data ?? String(error)))
+    console.error('[whatsapp] interactive send failed:', { status: error?.statusCode ?? error?.status, code: error?.data?.error?.code ?? 'unknown' })
     throw error
   }
 }
