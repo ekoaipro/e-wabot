@@ -1,4 +1,4 @@
-export default defineEventHandler(async (event) => {
-  const session = await useAdminSession(event)
-  return { authenticated: session.data.reviewer === true }
+export default defineEventHandler((event) => {
+  protectReviewerRequest(event)
+  return { authenticated: reviewerAuthenticated(event) }
 })
