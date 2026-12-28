@@ -44,7 +44,7 @@ export interface WhatsAppWebhookPayload {
  * an HMAC-SHA256 of the raw request body keyed with the app secret.
  */
 export function verifyWebhookSignature(rawBody: string, signatureHeader: string | undefined, appSecret: string) {
-  if (!signatureHeader?.startsWith('sha256=')) {
+  if (!appSecret || !signatureHeader?.startsWith('sha256=')) {
     return false
   }
   const expected = createHmac('sha256', appSecret).update(rawBody).digest()
