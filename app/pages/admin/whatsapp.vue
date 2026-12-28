@@ -1,0 +1,91 @@
+<script setup lang="ts">
+definePageMeta({ layout: 'admin', middleware: 'admin' })
+
+type DiagnosticError = { httpStatus: number | null, code: number | null }
+type Connection = {
+  wabaId: string, appId: string, phoneNumberId: string, configured: boolean,
+  tokenValid: boolean | null, tokenAppMatches: boolean | null,
+  managementPermission: boolean | null, messagingPermission: boolean | null,
+  phoneLinked: boolean | null, appSubscribed: boolean | null, canSubscribe: boolean,
+  expiresAt: number | null, errors: Record<string, DiagnosticError | null>,
+}
+const data = ref<Connection | null>(null)
+const pending = ref(false)
+const notice = ref('')
+const failure = ref('')
+const checks = computed(() => data.value ? [
+  { label: 'Konfigurasi server lengkap', value: data.value.configured },
+  { label: 'Access token valid', value: data.value.tokenValid },
+  { label: 'Token milik aplikasi ini', value: data.value.tokenAppMatches },
+  { label: 'Izin whatsapp_business_management', value: data.value.managementPermission },
+  { label: 'Izin whatsapp_business_messaging', value: data.value.messagingPermission },
+  { label: 'Nomor terdaftar di WABA', value: data.value.phoneLinked },
+  { label: 'Aplikasi berlangganan webhook WABA', value: data.value.appSubscribed },
+] : [])
+const diagnostics = computed(() => data.value ? Object.entries(data.value.errors).filter(([,error]) => error !== null) : [])
+const expired = computed(() => data.value?.tokenValid === false || diagnostics.value.some(([,error]) => error?.code === 190))
+const displayStatus = (value: boolean | null) => value === true ? 'Berhasil' : value === false ? 'Belum sesuai' : 'Belum terverifikasi'
+async function check() {
+  pending.value = true
+  notice.value = ''
+  failure.value = ''
+  data.value = null
+  try { data.value = await $fetch<Connection>('/api/admin/whatsapp-connection') }
+  catch { failure.value = 'Pemeriksaan gagal. Pastikan Anda masih masuk dashboard, kemudian coba lagi.' }
+  finally { pending.value = false }
+}
+async function subscribe() {
+  if (!data.value?.canSubscribe || pending.value) return
+  if (!window.confirm('Hubungkan aplikasi Ecommerce WA Bot ke WABA ' + data.value.wabaId + '? Meta akan mengirim event akun ini ke webhook yang sudah dikonfigurasi.')) return
+  pending.value = true
+  notice.value = ''
+  failure.value = ''
+  try {
+    const result = await $fetch<{ changed: boolean, verified: boolean, status: Connection, error: DiagnosticError | null }>('/api/admin/whatsapp-connection', { method: 'POST', body: { confirm: true } })
+    data.value = result.status
+    if (result.verified) notice.value = 'Langganan WABA terverifikasi. Kirim pesan WhatsApp baru untuk uji webhook.'
+    else if (result.error) failure.value = 'Meta menolak permintaan. Kode: ' + (result.error.code ?? 'tidak tersedia')
+    else failure.value = 'Langganan belum terverifikasi. Periksa status dan konfigurasi sebelum mencoba kembali.'
+  }
+  catch { failure.value = 'Tidak dapat mengonfirmasi hasil. Klik Periksa koneksi sebelum mencoba ulang.' }
+  finally { pending.value = false }
+}
+</script>
+
+<template>
+  <div class="max-w-3xl space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold">Koneksi WhatsApp</h1>
+        <p class="text-sm text-muted mt-1">Periksa token, akun bisnis, dan langganan webhook Meta.</p>
+      </div>
+      <UButton icon="i-lucide-refresh-cw" :loading="pending" @click="check">Periksa koneksi</UButton>
+    </div>
+    <UAlert v-if="notice" color="success" title="Koneksi" :description="notice" />
+    <UAlert v-if="failure" color="error" title="Perlu perhatian" :description="failure" />
+    <UCard v-if="!data && !pending && !failure">
+      <p class="text-sm text-muted">Klik Periksa koneksi. Pemeriksaan tidak mengirim pesan WhatsApp atau mengubah data pelanggan.</p>
+    </UCard>
+    <UCard v-if="data">
+      <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3 text-sm mb-5">
+        <div><dt class="text-muted">WABA ID</dt><dd class="font-medium break-all">{{ data.wabaId }}</dd></div>
+        <div><dt class="text-muted">App ID</dt><dd class="font-medium break-all">{{ data.appId }}</dd></div>
+        <div><dt class="text-muted">Phone Number ID</dt><dd class="font-medium break-all">{{ data.phoneNumberId }}</dd></div>
+      </dl>
+      <div v-for="item in checks" :key="item.label" class="flex flex-wrap justify-between items-center gap-2 border-t border-default py-3">
+        <span class="text-sm">{{ item.label }}</span>
+        <UBadge :color="item.value === true ? 'success' : item.value === false ? 'error' : 'warning'" variant="subtle">{{ displayStatus(item.value) }}</UBadge>
+      </div>
+      <p v-if="data.expiresAt" class="text-xs text-muted mt-2">Token berakhir: {{ new Date(data.expiresAt * 1000).toLocaleString('id-ID') }}</p>
+      <UAlert v-if="expired" class="mt-4" color="warning" title="Token tidak valid atau kedaluwarsa" description="Perbarui token pada pengaturan Vercel, redeploy, lalu periksa kembali. Jangan bagikan token melalui chat." />
+      <div v-if="diagnostics.length" class="text-sm mt-4 text-muted">
+        <p v-for="[name,error] in diagnostics" :key="name">{{ name }}: HTTP {{ error?.httpStatus ?? 'tidak tersedia' }} · Kode Meta {{ error?.code ?? 'tidak tersedia' }}</p>
+      </div>
+      <div class="mt-5 flex flex-wrap items-center gap-3">
+        <UButton v-if="data.canSubscribe" icon="i-lucide-link" :loading="pending" @click="subscribe">Hubungkan WABA</UButton>
+        <span v-if="data.appSubscribed === false && !data.canSubscribe" class="text-sm text-muted">Perbaiki token, izin atau nomor yang belum sesuai sebelum menghubungkan WABA.</span>
+        <NuxtLink to="/admin/conversations" class="text-sm text-primary underline">Buka Conversations</NuxtLink>
+      </div>
+    </UCard>
+  </div>
+</template>
