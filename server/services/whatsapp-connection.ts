@@ -3,9 +3,16 @@ type GraphResult<T> = { ok: true, value: T } | { ok: false, error: GraphError }
 type GraphList<T> = { data?: T[], paging?: { next?: string } }
 type Subscription = { id?: string, whatsapp_business_api_data?: { id?: string } }
 type TokenData = { app_id?: string, is_valid?: boolean, expires_at?: number, scopes?: string[], granular_scopes?: {scope?: string, target_ids?: (string | number)[]}[], error?: { code?: number } }
-type ConnectionConfig = { whatsappBusinessAccountId: string, whatsappAppId: string, whatsappPhoneNumberId: string, whatsappAppSecret: string, whatsappAccessToken: string }
+type ConnectionConfig = { whatsappBusinessAccountId: string | number, whatsappAppId: string | number, whatsappPhoneNumberId: string | number, whatsappAppSecret: string, whatsappAccessToken: string }
 const graph = 'https://graph.facebook.com/v23.0'
 const numericId = (value: string) => /^\d{5,30}$/.test(value)
+// Nuxt runtime environment overrides may deserialize digit-only IDs as
+// numbers. Normalize once and never accept an unsafe numeric identifier.
+const normalizeId = (value: unknown): string => {
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
+  return ''
+}
 const numericCode = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) ? value : null
 
 // No raw response bodies, authorization headers, secret values or URL queries
@@ -37,9 +44,9 @@ function containsId<T>(result: GraphResult<GraphList<T>>, matches: (item: T) => 
 }
 
 export async function inspectWhatsAppConnection(config: ConnectionConfig) {
-  const wabaId = config.whatsappBusinessAccountId
-  const appId = config.whatsappAppId
-  const phoneNumberId = config.whatsappPhoneNumberId
+  const wabaId = normalizeId(config.whatsappBusinessAccountId)
+  const appId = normalizeId(config.whatsappAppId)
+  const phoneNumberId = normalizeId(config.whatsappPhoneNumberId)
   const configured = numericId(wabaId) && numericId(appId) && numericId(phoneNumberId)
     && Boolean(config.whatsappAccessToken && config.whatsappAppSecret)
   const unavailable = { ok: false as const, error: { httpStatus: null, code: null } }
@@ -55,22 +62,22 @@ export async function inspectWhatsAppConnection(config: ConnectionConfig) {
   ]) : [unavailable, unavailable, unavailable, unavailable, unavailable] as const
   const token = debug.ok ? debug.value.data : undefined
   const tokenValid = typeof token?.is_valid === 'boolean' ? token.is_valid : null
-  const tokenAppMatches = token?.app_id ? String(token.app_id) === appId : null
+  const tokenAppMatches = token?.app_id ? normalizeId(token.app_id) === appId : null
   const managementPermission = Array.isArray(token?.scopes) ? token.scopes.includes('whatsapp_business_management') : null
   const messagingPermission = Array.isArray(token?.scopes) ? token.scopes.includes('whatsapp_business_messaging') : null
-  const isPhone = (item: {id?: string}) => String(item?.id ?? '') === phoneNumberId
+  const isPhone = (item: {id?: string}) => normalizeId(item?.id) === phoneNumberId
   const phoneLinkedNormal = containsId(phones, isPhone)
   const phoneLinkedSandbox = containsId(sandboxPhones, isPhone)
   const phoneLinked = phoneLinkedNormal === true || phoneLinkedSandbox === true ? true
     : phoneLinkedNormal === false && phoneLinkedSandbox === false ? false : null
-  const phoneAccessible = phoneDetails.ok && phoneDetails.value.id ? String(phoneDetails.value.id) === phoneNumberId : null
+  const phoneAccessible = phoneDetails.ok && phoneDetails.value.id ? normalizeId(phoneDetails.value.id) === phoneNumberId : null
   const phoneIds = (result: GraphResult<GraphList<{id?: string}>>) =>
-    result.ok && Array.isArray(result.value.data) ? result.value.data.map(item => String(item?.id ?? '')).filter(numericId) : []
+    result.ok && Array.isArray(result.value.data) ? result.value.data.map(item => normalizeId(item?.id)).filter(numericId) : []
   const availablePhoneIds = [...new Set([...phoneIds(phones), ...phoneIds(sandboxPhones)])]
   const tokenWabaIds = [...new Set((Array.isArray(token?.granular_scopes) ? token.granular_scopes : [])
     .filter(scope => scope?.scope === 'whatsapp_business_management' || scope?.scope === 'whatsapp_business_messaging')
-    .flatMap(scope => Array.isArray(scope.target_ids) ? scope.target_ids.map(String).filter(numericId) : []))]
-  const appSubscribed = containsId<Subscription>(subscriptions, item => String(item?.whatsapp_business_api_data?.id ?? item?.id ?? '') === appId)
+    .flatMap(scope => Array.isArray(scope.target_ids) ? scope.target_ids.map(normalizeId).filter(numericId) : []))]
+  const appSubscribed = containsId<Subscription>(subscriptions, item => normalizeId(item?.whatsapp_business_api_data?.id ?? item?.id) === appId)
   const canSubscribe = configured && tokenValid === true && tokenAppMatches === true
     && managementPermission === true && phoneLinked === true && appSubscribed === false
   return {
@@ -93,7 +100,7 @@ export async function subscribeWhatsAppAccount(config: ConnectionConfig) {
   if (!before.canSubscribe) return { changed: false, verified: false, status: before, error: null }
   // Only subscribe the configured WABA with a verified token for this app.
   // Do not override the callback URL or unsubscribe other apps.
-  const result = await graphRequest<{ success?: boolean }>(config.whatsappBusinessAccountId + '/subscribed_apps', config.whatsappAccessToken, 'POST')
+  const result = await graphRequest<{ success?: boolean }>(before.wabaId + '/subscribed_apps', config.whatsappAccessToken, 'POST')
   if (!result.ok) return { changed: false, verified: false, status: before, error: result.error }
   const after = await inspectWhatsAppConnection(config)
   return { changed: result.value.success === true, verified: after.appSubscribed === true, status: after, error: null }
