@@ -1,32 +1,18 @@
-# Meta App Review — reviewer access implementation plan
+# Meta App Review — reviewer access
 
-Status: design only; not deployed. Production credentials and data remain unchanged.
+Draft; no production deployment or credentials configured.
 
-## Current state verified on main
-- `app/pages/admin/login.vue`: password-only login.
-- `server/api/admin/login.post.ts`: validates `NUXT_ADMIN_PASSWORD` and updates `useAdminSession` with `{ admin: true }`.
-- `app/middleware/admin.ts`: redirects unauthenticated users to `/admin/login`.
-- `app/layouts/admin.vue`: dashboard, products, payments, orders, conversations, WhatsApp, AI test navigation.
-- `server/db/schema.ts`: products, customers, messages, orders and WhatsApp outbox; no user account table identified.
-- `nuxt.config.ts`: adminPassword and sessionPassword secrets.
+The reviewer portal uses a distinct HTTP-only, Secure (outside dev), SameSite Strict cookie scoped to /api/reviewer. The session is signed and expires after eight hours. Rotating or removing NUXT_REVIEWER_PASSWORD revokes existing sessions; it must be distinct from the admin password and at least 24 characters of high entropy. NUXT_SESSION_PASSWORD must be at least 32 characters. No database or Graph operations on reviewer endpoints. The protected demo endpoint returns fictional examples only. Reviewer session does not grant admin role. The preview is intentionally not proof of a live integration.
 
-## Security requirements before reviewer access
-1. Create an independent reviewer identity with securely hashed password, expiry, and revocation; never reuse `NUXT_ADMIN_PASSWORD`.
-2. Store session role server-side/verified, not client-provided. Preserve existing admin sessions.
-3. Enforce reviewer authorization in **every server API endpoint**. Client-only route hiding is insufficient.
-4. Restrict reviewer to minimum read-only access required by Meta; redact WhatsApp tokens, customer phone numbers and message content unless genuinely necessary to demonstrate requested permissions.
-5. Reject all reviewer POST/PATCH/PUT/DELETE operations, including WhatsApp subscription, sends, AI test, payment configuration and order updates.
-6. Provide a dedicated demo/test dataset and safe, clearly labeled connection diagnostics. Never show a fake API test as a real successful integration.
-7. Add rate limiting and audit logs for reviewer login; credentials delivered to Meta only through their secure reviewer instructions field.
-8. Verify actual reviewer flow in staging before any production deployment; Meta may require credentials valid for a year, so expiry should be planned accordingly.
+## Before production
+- Run dependency install, Nuxt build and typecheck. Test browser login, logout, expiry, cookie scope, origin restrictions, and verify reviewer-only sessions are refused by all admin endpoints.
+- Configure durable shared login rate limiting at the edge; current throttle is only per runtime instance, not global on Vercel.
+- Confirm privacy, terms and deletion routes.
+- Record the actual admin dashboard connection checks and real test-number inbound/outbound WhatsApp flow separately, using only owner-approved test data. Meta may require access to functional test interactions; the fictional demo alone may not be sufficient.
+- Supply reviewer URL and distinct credentials only after verifying access. Keep the account available for the period requested by Meta, rotate if compromised.
+- Do not claim Coexistence or Embedded Signup is working until implemented and tested.
 
-## Review evidence
-- Website: https://ecommerce-wabot.vercel.app/
-- Test login URL and credentials: to be created after implementation and deployment approval.
-- Show actual API usage of `whatsapp_business_messaging` and `whatsapp_business_management`, and upload an end-to-end screen recording.
-- Do not claim Embedded Signup / Coexistence are live until implemented and tested.
+## Unit checks
+Node 24: `node --test tests/reviewer-token.test.mjs` checks token integrity, expiry, rotation and nonce uniqueness.
 
-## Release guardrails
-- No Neon migration or production changes without approval.
-- No test passwords or tokens committed to Git.
-- No deployment until owner approves.
+No secret committed. No production database changes or merge without owner approval.
