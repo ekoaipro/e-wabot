@@ -10,7 +10,14 @@ const emit = defineEmits<{
   updateStatus: [status: OrderStatus, done: () => void]
 }>()
 
-const STATUS_ITEMS: OrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']
+const STATUS_ITEMS = [
+  { label: 'Menunggu', value: 'pending' },
+  { label: 'Dikonfirmasi', value: 'confirmed' },
+  { label: 'Dikirim', value: 'shipped' },
+  { label: 'Selesai', value: 'delivered' },
+  { label: 'Dibatalkan', value: 'cancelled' },
+]
+const STATUS_LABELS: Record<OrderStatus, string> = Object.fromEntries(STATUS_ITEMS.map(item => [item.value, item.label])) as Record<OrderStatus, string>
 
 const STATUS_COLORS: Record<OrderStatus, 'warning' | 'info' | 'primary' | 'success' | 'error'> = {
   pending: 'warning',
@@ -38,8 +45,8 @@ const status = computed({
     <div class="flex items-start justify-between gap-3">
       <div>
         <div class="flex items-center gap-2">
-          <h2 class="font-semibold">Order #{{ order.id }}</h2>
-          <UBadge :color="STATUS_COLORS[order.status]" variant="subtle" :label="order.status" />
+          <h2 class="font-semibold">Pesanan #{{ order.id }}</h2>
+          <UBadge :color="STATUS_COLORS[order.status]" variant="subtle" :label="STATUS_LABELS[order.status]" />
         </div>
         <p class="mt-0.5 text-sm text-muted">
           {{ order.customerName || order.customerWaId }} · {{ formatDateTime(order.createdAt) }}
