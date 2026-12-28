@@ -5,7 +5,7 @@ import { generateText, hasToolCall, stepCountIs, tool } from 'ai'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { useDb } from '../db'
-import { cartItems, orderItems, orders, products } from '../db/schema'
+import { cartItems, orderItems, orders, paymentAccounts, products } from '../db/schema'
 
 const SYSTEM_PROMPT = `You are a friendly shopping assistant for an online store, chatting with customers on WhatsApp.
 
@@ -16,7 +16,12 @@ Guidelines:
 - If a search finds nothing, retry with synonyms or broader terms (e.g. "headphones" → "earbuds"), or browse the full catalog with listProducts. Only say something is unavailable after checking the catalog.
 - When asked about stock or availability, state the exact number of units from the tool result.
 - When a customer wants to buy, add items to their cart and summarize it before checking out.
+- After successfully adding an item to the cart, ALWAYS call offerChoices with exactly three buttons: {id: "view-cart", title: "Lihat Keranjang"}, {id: "checkout", title: "Checkout"}, {id: "browse", title: "Lanjut Belanja"}. In the button message summarize the added item and quantity. Do not skip these buttons or immediately place an order.
+- When the customer selects "view-cart", call viewCart and display the current items, quantities and total. Then offer Checkout / Lanjut Belanja buttons. When "browse" is selected, show available products. When "checkout" is selected, call viewCart, summarize the order and ask for explicit confirmation before calling checkout.
+- Keep WhatsApp interactive button titles within 20 characters.
 - Always ask for confirmation before placing an order.
+- After checkout returns a successful orderId, call listPaymentAccounts and offer payment choices using showList with ids payment-<accountId>, only if active payment destinations exist. Never invent bank account numbers or wallet numbers. If none are active, say payment instructions are being prepared by the store admin.
+- When a customer selects a payment-<accountId> choice, call getPaymentAccount and present its exact provider, account number and account name, plus the order amount from the confirmed checkout or getOrderStatus. Clearly say payment is awaiting manual verification; never claim it is paid.
 - If you can't help with something, say so honestly and keep it brief.
 
 Interactive messages (prefer these — tapping beats typing):
@@ -179,6 +184,23 @@ function buildTools(customerId: number) {
         await db.delete(cartItems).where(eq(cartItems.customerId, customerId))
 
         return { orderId: order!.id, total: formatPrice(totalCents, currency), status: 'pending' }
+      },
+    }),
+
+    listPaymentAccounts: tool({
+      description: 'List active bank transfer and e-wallet destinations configured by the store admin. Call after successful checkout.',
+      inputSchema: z.object({}),
+      execute: async () => db.select({ id: paymentAccounts.id, type: paymentAccounts.type, provider: paymentAccounts.provider })
+        .from(paymentAccounts).where(eq(paymentAccounts.active, true)).orderBy(paymentAccounts.id),
+    }),
+
+    getPaymentAccount: tool({
+      description: 'Get exact transfer instructions for an active payment destination. Never use inactive demo accounts.',
+      inputSchema: z.object({ accountId: z.number().int() }),
+      execute: async ({ accountId }) => {
+        const [account] = await db.select({ provider: paymentAccounts.provider, type: paymentAccounts.type, accountNumber: paymentAccounts.accountNumber, accountName: paymentAccounts.accountName })
+          .from(paymentAccounts).where(and(eq(paymentAccounts.id, accountId), eq(paymentAccounts.active, true)))
+        return account ?? { error: 'Payment method unavailable' }
       },
     }),
 

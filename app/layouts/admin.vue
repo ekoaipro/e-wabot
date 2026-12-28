@@ -5,6 +5,7 @@ import { shallowRef } from 'vue'
 const links: NavigationMenuItem[] = [
   { label: 'Dashboard', icon: 'i-lucide-layout-dashboard', to: '/admin', exact: true },
   { label: 'Products', icon: 'i-lucide-package', to: '/admin/products' },
+  { label: 'Rekening & E-Wallet', icon: 'i-lucide-wallet', to: '/admin/payments' },
   { label: 'Orders', icon: 'i-lucide-receipt', to: '/admin/orders' },
   { label: 'Conversations', icon: 'i-lucide-message-circle', to: '/admin/conversations' },
   { label: 'WhatsApp', icon: 'i-lucide-smartphone', to: '/admin/whatsapp' },
