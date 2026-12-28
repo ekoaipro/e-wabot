@@ -30,9 +30,11 @@ export type OutgoingInteractive =
 export interface WhatsAppWebhookPayload {
   object: string
   entry?: {
+    id?: string
     changes?: {
       field: string
       value: {
+        metadata?: { phone_number_id?: string }
         contacts?: { wa_id: string, profile?: { name?: string } }[]
         messages?: WhatsAppIncomingMessage[]
       }

@@ -6,6 +6,7 @@ import { customers, messages, whatsappOutbox } from '../../db/schema'
 import { retryDeadline } from '../../services/delivery-policy'
 import { sendOutboxItem } from '../../services/outbox'
 import { generateReply } from '../../services/agent'
+import { matchesRoute, routeFor, type WhatsAppRoute } from '../../services/whatsapp-routing'
 import { markAsRead, verifyWebhookSignature } from '../../services/whatsapp'
 
 // How much recent conversation the agent sees per turn
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const payload = JSON.parse(rawBody) as WhatsAppWebhookPayload
+  const route = routeFor(config.whatsappBusinessAccountId, config.whatsappPhoneNumberId)
   // Do not log raw webhook payloads: they contain customer phone numbers and messages.
   console.log('[webhook] received event with %d entries', payload.entry?.length ?? 0)
 
@@ -30,11 +32,15 @@ export default defineEventHandler(async (event) => {
       if (change.field !== 'messages') {
         continue
       }
+      if (!route || !matchesRoute(route, entry.id, change.value.metadata?.phone_number_id)) {
+        console.warn('[webhook] ignored message event for unconfigured account')
+        continue
+      }
       for (const message of change.value.messages ?? []) {
         const contactName = change.value.contacts?.find(contact => contact.wa_id === message.from)?.profile?.name
         // Never fail the whole webhook over one message: Meta would retry
         // the batch and other customers would get duplicate processing.
-        await handleMessage(message, contactName).catch(() => {
+        await handleMessage(message, contactName, route).catch(() => {
           console.error('[webhook] message processing failed')
         })
       }
@@ -75,7 +81,7 @@ function describeInteractive(message: OutgoingInteractive) {
   return `${message.text}\n[Menu "${message.buttonLabel}": ${message.items.map(item => item.title).join(' | ')}]`
 }
 
-async function handleMessage(message: WhatsAppIncomingMessage, contactName: string | undefined) {
+async function handleMessage(message: WhatsAppIncomingMessage, contactName: string | undefined, route: WhatsAppRoute) {
 
   // Fire immediately so the customer sees the blue ticks and typing indicator
   // right away; it runs in parallel with the work below (and never throws)
@@ -130,7 +136,7 @@ async function handleMessage(message: WhatsAppIncomingMessage, contactName: stri
     db.insert(messages).values({ customerId: customer!.id, role: 'assistant', content: historyContent }),
     db.insert(whatsappOutbox).values(parts.map((part, position) => ({
       inboundId: inserted[0]!.id, customerId: customer!.id, position,
-      payload: part, retryUntil: retryDeadline(message.timestamp),
+      payload: { ...part, routing: route }, retryUntil: retryDeadline(message.timestamp),
     }))).returning({ id: whatsappOutbox.id }),
   ])
   for (const item of queued) {
